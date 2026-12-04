@@ -4,7 +4,7 @@ A proof of concept that runs one LLM across several devices' browser tabs. Every
 some memory and gets a contiguous slice of the transformer layers. The hidden state then
 travels device to device over WebRTC.
 
-**Live:** https://kucukkanat.github.io/swarm-intelligence/
+**Live:** https://kucukkanat.com/swarm-intelligence/
 
 The target is a model that fits in a laptop browser but not in one iOS Safari tab. iOS kills a
 tab at about 1.5 GB, and **Qwen3 4B Q4_0 needs about 3.1 GB** (2.0 GB of layers, 0.3 GB of KV
