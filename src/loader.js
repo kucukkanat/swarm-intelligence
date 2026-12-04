@@ -45,6 +45,19 @@ let cachePromise = null;
 const weightCache = () => (cachePromise ??= caches.open("swarm-intel-weights-v1").catch(() => null));
 const cacheKey = (url, lo, hi) => `https://weights.invalid/${encodeURIComponent(url)}/${lo}-${hi}`;
 
+// Hugging Face answers with a 302 to a signed CDN URL. Safari can lose the Range header on
+// that redirect, or answer from its HTTP cache with a full 200, so: resolve the redirect once,
+// range-request the final URL directly, bypass the HTTP cache, and retry anything but a 206.
+const finalUrls = new Map();
+async function resolveUrl(url, fresh = false) {
+  if (!fresh && finalUrls.has(url)) return finalUrls.get(url);
+  const r = await fetch(url, { headers: { Range: "bytes=0-0" }, cache: "no-store" });
+  r.body?.cancel().catch(() => {});
+  const final = r.url && r.url !== url ? r.url : url;
+  finalUrls.set(url, final);
+  return final;
+}
+
 async function rangeFetch(url, lo, hi, { useCache = true } = {}) {
   const c = useCache ? await weightCache() : null;
   const key = cacheKey(url, lo, hi);
@@ -52,8 +65,18 @@ async function rangeFetch(url, lo, hi, { useCache = true } = {}) {
     const hit = await c.match(key).catch(() => null);
     if (hit && hit.headers.get("x-len") === String(hi - lo + 1)) return hit;
   }
-  const r = await fetch(url, { headers: { Range: `bytes=${lo}-${hi}` } });
-  if (r.status !== 206) throw new Error(`model host refused range request (${r.status})`);
+  let r, lastStatus = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const target = await resolveUrl(url, attempt > 1).catch(() => url);
+    try {
+      r = await fetch(target, { headers: { Range: `bytes=${lo}-${hi}` }, cache: "no-store" });
+    } catch (e) { r = null; lastStatus = String(e.message || e); }
+    if (r && r.status === 206) break;
+    if (r) { lastStatus = r.status; r.body?.cancel().catch(() => {}); }   // never read a full-file body
+    r = null;
+    await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+  }
+  if (!r) throw new Error(`model host refused range request (${lastStatus}) after 4 tries`);
   if (c) {
     r.clone().arrayBuffer().then((buf) => {
       if (buf.byteLength === hi - lo + 1)
