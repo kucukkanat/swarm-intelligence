@@ -87,6 +87,9 @@
   #toast.show { opacity:1; transform:translateX(-50%); }
   #qr { display:none; text-align:center; padding:10px; } #qr.show { display:block; }
   #qr svg { width:200px; height:200px; background:#fff; border-radius:8px; }
+  .cache-row { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; padding:3px 0; border-bottom:1px dashed var(--line); }
+  .cache-row:last-of-type { border-bottom:0; }
+  button.danger { border-color:#ff6b6b66; color:var(--bad); } button.danger.armed { background:var(--bad); color:#111; }
   footer { text-align:center; color:var(--muted); font-size:12px; padding:10px 0 30px; }
   footer a { color:var(--muted); }
 </style>
@@ -110,6 +113,7 @@
       <div class="row" style="margin-top:12px"><button id="start" class="primary">Start</button></div>
       <div id="run-status" class="muted" style="margin-top:8px"></div>
     </section>
+    <section><h2>Model cache on this device</h2><div id="storage"><div class="muted">Checking…</div></div></section>
   </div>
   <div>
     <section><h2>Resources: needed vs. pooled</h2><div id="need"></div></section>

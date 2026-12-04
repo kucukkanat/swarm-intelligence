@@ -31,6 +31,15 @@ Use **Qwen3 0.6B (sanity check)** first: it fits on one device, so it's a fast w
 that WebGPU works on each one. Add `?greedy` to the URL for deterministic output. A split run
 then has to match a single-device run token for token.
 
+## Model cache
+
+Each device keeps the tensors it loaded in the browser's Cache API, saved while they stream
+to the GPU. A refresh or a new plan with the same layers loads from disk, so nothing is
+downloaded again. Tensors above 32 MB (the embedding table) are stored in 32 MB pieces.
+The app asks the browser to keep the cache from being evicted automatically. **Model cache on
+this device** shows what's stored per model and has a **Clear cache** button, which asks you
+to confirm with a second click.
+
 ## How it works
 
 ```

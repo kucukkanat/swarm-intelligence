@@ -9,6 +9,7 @@ import { probeGPU, loadSlice, isMobile } from "./loader.js";
 import { aiSample } from "./sampling.js";
 import { argmax } from "../engine/sampling.js";
 import * as ui from "./ui.js";
+import { cacheReport, clearCache } from "./cache.js";
 
 const APP_ID = "kucukkanat/swarm-intelligence";
 const QS = new URLSearchParams(location.search);
@@ -80,6 +81,7 @@ async function init() {
     roomName: ROOM,
   });
   wireRoom();
+  refreshStorage();
   setInterval(() => broadcastHello(), 4000);
   setInterval(pingPeers, 3000);
   render();
@@ -159,6 +161,7 @@ async function applyPlan(plan) {
   if (S.slice) { try { S.slice.device.destroy(); } catch {} S.slice = null; }
   if (!my) { updateMe({ state: "standby", status: "not needed in this plan", planId: plan.id, range: null, pct: 0 }); return; }
   updateMe({ state: "loading", status: "starting…", planId: plan.id, range: [my.lo, my.hi], pct: 0 });
+  refreshStorage();
   keepAwake();
   try {
     const slice = await loadSlice({
@@ -169,11 +172,15 @@ async function applyPlan(plan) {
     });
     if (gen !== loadGen) { try { slice.device.destroy(); } catch {} return; }
     S.slice = slice;
+    const mb = (b) => (b / MB).toFixed(0) + " MB";
+    if (slice.traffic.net > MB) ui.toast(`Loaded: ${mb(slice.traffic.net)} downloaded and saved, ${mb(slice.traffic.cache)} from cache`);
+    else ui.toast(`Loaded ${mb(slice.traffic.cache)} from this device's cache. Nothing downloaded.`);
     slice.device.lost?.then((l) => updateMe({ state: "error", status: "GPU device lost: " + (l.message || l.reason) }));
     updateMe({ state: "ready", status: "ready", pct: 100 });
   } catch (e) {
     if (gen === loadGen) updateMe({ state: "error", status: String(e.message || e) });
   }
+  setTimeout(refreshStorage, 1500);   // cache writes finish shortly after the GPU upload
 }
 
 function pipelineReady() {
@@ -185,6 +192,20 @@ function pipelineReady() {
 let wakeLock = null;
 async function keepAwake() { try { wakeLock ??= await navigator.wakeLock?.request("screen"); wakeLock?.addEventListener("release", () => { wakeLock = null; }); } catch {} }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.me?.state !== "idle") keepAwake(); });
+
+// ---------- model cache ----------
+async function refreshStorage() {
+  const rep = await cacheReport().catch(() => null);
+  if (!rep) { document.getElementById("storage").innerHTML = '<div class="muted">This browser has no Cache API, so weights are downloaded on every load.</div>'; return; }
+  ui.renderStorage(rep, MODELS, {
+    busy: S.me.state === "loading",
+    onClear: async () => {
+      await clearCache().catch((e) => ui.toast("Could not clear: " + e.message));
+      ui.toast("Model cache cleared. The next load downloads again.");
+      refreshStorage();
+    },
+  });
+}
 
 // ---------- pipeline: workers ----------
 let queue = Promise.resolve();   // one GPU job at a time on this device

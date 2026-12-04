@@ -224,3 +224,25 @@ export function renderChat(chat, canSend) {
   $("send").disabled = !canSend;
   $("prompt").placeholder = canSend ? "Ask the swarm…" : "Waiting for the pipeline…";
 }
+
+// ---------- model cache ----------
+export function renderStorage(rep, models, { busy, onClear }) {
+  const name = new Map(Object.values(models).map((m) => [m.gguf, m.label]));
+  const rows = [...rep.byUrl].sort((a, b) => b[1] - a[1]).map(([url, bytes]) =>
+    `<div class="cache-row"><span>${esc(name.get(url) || url.split("/").pop())}</span><b>${gb(bytes)} GB</b></div>`).join("");
+  $("storage").innerHTML = `
+    ${rows || `<div class="muted">Nothing cached yet. Weights are saved here as they download, so a refresh loads them from disk.</div>`}
+    <div class="muted" style="margin-top:8px">${rep.total ? `Cached weights: ${gb(rep.total)} GB. ` : ""}${rep.usage != null ? `Site storage: ${gb(rep.usage)} of ${gb(rep.quota)} GB. ` : ""}${rep.persisted ? "Protected from automatic eviction." : rep.persisted === false ? "The browser may evict this cache when space runs low." : ""}</div>
+    <div class="row" style="margin-top:10px"><button id="clear-cache" class="danger" ${busy || !rep.total ? "disabled" : ""}>Clear cache</button></div>
+    ${busy ? `<div class="hint" style="margin-top:6px">Wait for the current load to finish before clearing.</div>` : ""}`;
+  const btn = $("clear-cache");
+  btn.onclick = () => {
+    if (!btn.classList.contains("armed")) {
+      btn.classList.add("armed"); btn.textContent = `Delete ${gb(rep.total)} GB? Click again`;
+      setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.textContent = "Clear cache"; } }, 4000);
+      return;
+    }
+    btn.disabled = true; btn.textContent = "Clearing…";
+    onClear();
+  };
+}
